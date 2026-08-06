@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Control Stock</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans antialiased pb-16">
+
+  <!-- Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
+    <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="p-2 bg-indigo-600 rounded-xl">
+          <i data-lucide="package" class="w-6 h-6 text-white"></i>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+          Panel de Control
+        </h1>
+      </div>
+      
+      <!-- Exportar / Importar -->
+      <div class="flex items-center gap-2">
+        <button onclick="exportData()" class="flex items-center gap-2 px-3 py-1.5 text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition-all">
+          <i data-lucide="download" class="w-4 h-4"></i> Exportar
+        </button>
+        <label class="flex items-center gap-2 px-3 py-1.5 text-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-lg transition-all cursor-pointer">
+          <i data-lucide="upload" class="w-4 h-4"></i> Importar
+          <input type="file" id="importFile" accept=".json" onchange="importData(event)" class="hidden">
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 mt-8 space-y-8">
+
+    <!-- Formulario: Crear nueva categoría de producto -->
+    <section class="bg-slate-800/50 border border-slate-800 rounded-2xl p-6 shadow-xl backdrop-blur">
+      <h2 class="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+        <i data-lucide="folder-plus" class="w-5 h-5 text-indigo-400"></i> Nueva Categoría o Producto
+      </h2>
+      <form id="addProductForm" class="flex flex-col sm:flex-row gap-4">
+        <input 
+          type="text" 
+          id="productName" 
+          placeholder="Ej: Remeras, Boxers, Tops..." 
+          required
+          class="flex-1 bg-slate-900/90 border border-slate-700 rounded-xl px-4 py-2.5 text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all"
+        >
+        <button 
+          type="submit" 
+          class="flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium px-6 py-2.5 rounded-xl transition-all shadow-lg shadow-indigo-600/20 active:scale-95"
+        >
+          <i data-lucide="plus" class="w-4 h-4"></i> Crear Producto
+        </button>
+      </form>
+    </section>
+
+    <!-- Resumen rápido -->
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div class="bg-slate-800/40 border border-slate-800 p-5 rounded-2xl">
+        <span class="text-slate-400 text-sm">Productos</span>
+        <p id="totalProducts" class="text-3xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="bg-slate-800/40 border border-slate-800 p-5 rounded-2xl">
+        <span class="text-slate-400 text-sm">Variantes Totales</span>
+        <p id="totalVariants" class="text-3xl font-bold text-indigo-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-800/40 border border-slate-800 p-5 rounded-2xl">
+        <span class="text-slate-400 text-sm">Stock Total en Piezas</span>
+        <p id="totalUnits" class="text-3xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- Panel de Inventario -->
+    <section class="space-y-6" id="productList">
+      <!-- Generado dinámicamente -->
+    </section>
+  </main>
+
+  <script>
+    // ESTADO DE LA APLICACIÓN CON VARIANTES
+    let inventory = JSON.parse(localStorage.getItem('apparel_stock_v2')) || [
+      {
+        id: '1',
+        name: 'Boxers Seamless',
+        variants: [
+          { id: '101', size: 'M', color: 'Negro', stock: 12 },
+          { id: '102', size: 'L', color: 'Gris', stock: 8 },
+          { id: '103', size: 'XL', color: 'Azul', stock: 2 }
+        ]
+      },
+      {
+        id: '2',
+        name: 'Tops Deportivos',
+        variants: [
+          { id: '201', size: 'S', color: 'Blanco', stock: 5 },
+          { id: '202', size: 'M', color: 'Rosa', stock: 3 }
+        ]
+      }
+    ];
+
+    // GUARDAR EN LOCALSTORAGE
+    function saveToLocalStorage() {
+      localStorage.setItem('apparel_stock_v2', JSON.stringify(inventory));
+      render();
+    }
+
+    // CREAR PRODUCTO BASE
+    document.getElementById('addProductForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('productName');
+      const name = input.value.trim();
+      if (!name) return;
+
+      inventory.unshift({
+        id: Date.now().toString(),
+        name: name,
+        variants: []
+      });
+
+      saveToLocalStorage();
+      input.value = '';
+    });
+
+    // AGREGAR VARIANTE A UN PRODUCTO
+    function addVariant(productId, event) {
+      event.preventDefault();
+      const form = event.target;
+      const size = form.size.value.trim().toUpperCase();
+      const color = form.color.value.trim();
+      const stock = parseInt(form.stock.value) || 0;
+
+      if (!size || !color) return;
+
+      const product = inventory.find(p => p.id === productId);
+      if (product) {
+        product.variants.push({
+          id: Date.now().toString(),
+          size,
+          color,
+          stock
+        });
+        saveToLocalStorage();
+      }
+    }
+
+    // ACTUALIZAR STOCK DE UNA VARIANTE
+    function updateVariantStock(productId, variantId, delta) {
+      const product = inventory.find(p => p.id === productId);
+      if (!product) return;
+      const variant = product.variants.find(v => v.id === variantId);
+      if (variant) {
+        variant.stock = Math.max(0, variant.stock + delta);
+        saveToLocalStorage();
+      }
+    }
+
+    // ELIMINAR VARIANTE
+    function deleteVariant(productId, variantId) {
+      const product = inventory.find(p => p.id === productId);
+      if (product) {
+        product.variants = product.variants.filter(v => v.id !== variantId);
+        saveToLocalStorage();
+      }
+    }
+
+    // ELIMINAR PRODUCTO COMPLETO
+    function deleteProduct(productId) {
+      if (confirm('¿Seguro que deseas eliminar este producto y todas sus variantes?')) {
+        inventory = inventory.filter(p => p.id !== productId);
+        saveToLocalStorage();
+      }
+    }
+
+    // EXPORTAR A JSON
+    function exportData() {
+      const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(inventory, null, 2));
+      const anchor = document.createElement('a');
+      anchor.setAttribute("href", dataStr);
+      anchor.setAttribute("download", `stock_ropa_variantes_${new Date().toISOString().slice(0,10)}.json`);
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+    }
+
+    // IMPORTAR DESDE JSON
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const imported = JSON.parse(e.target.result);
+          if (Array.isArray(imported)) {
+            inventory = imported;
+            saveToLocalStorage();
+            alert('Stock importado con éxito.');
+          } else {
+            alert('El archivo no contiene un formato válido.');
+          }
+        } catch (err) {
+          alert('Error al leer el archivo JSON.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // RENDERIZAR INTERFAZ
+    function render() {
+      const container = document.getElementById('productList');
+      container.innerHTML = '';
+
+      if (inventory.length === 0) {
+        container.innerHTML = `
+          <div class="bg-slate-800/30 border border-slate-800 rounded-2xl p-12 text-center text-slate-500">
+            No hay productos registrados. Crea uno arriba para empezar.
+          </div>
+        `;
+      } else {
+        inventory.forEach(product => {
+          const productStockTotal = product.variants.reduce((sum, v) => sum + v.stock, 0);
+
+          const card = document.createElement('div');
+          card.className = 'bg-slate-800/50 border border-slate-800 rounded-2xl overflow-hidden shadow-xl backdrop-blur';
+          
+          card.innerHTML = `
+            <!-- Encabezado del Producto -->
+            <div class="p-5 border-b border-slate-800 bg-slate-800/80 flex flex-wrap items-center justify-between gap-4">
+              <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 rounded-xl">
+                  <i data-lucide="tag" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h3 class="font-bold text-white text-lg">${product.name}</h3>
+                  <span class="text-xs text-slate-400">Total en stock: <strong class="text-indigo-400">${productStockTotal} pcs</strong></span>
+                </div>
+              </div>
+
+              <button onclick="deleteProduct('${product.id}')" class="text-slate-500 hover:text-rose-400 p-2 transition-colors" title="Eliminar Producto">
+                <i data-lucide="trash-2" class="w-5 h-5"></i>
+              </button>
+            </div>
+
+            <!-- Formulario para agregar variante -->
+            <form onsubmit="addVariant('${product.id}', event)" class="p-4 bg-slate-900/60 border-b border-slate-800/60 flex flex-wrap gap-3 items-center">
+              <input 
+                type="text" 
+                name="size" 
+                placeholder="Talle (ej: S, M, L, 42)" 
+                required 
+                class="w-28 sm:w-36 bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+              <input 
+                type="text" 
+                name="color" 
+                placeholder="Color (ej: Negro, Blanco)" 
+                required 
+                class="flex-1 min-w-[120px] bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+              <input 
+                type="number" 
+                name="stock" 
+                placeholder="Cant." 
+                min="0" 
+                defaultValue="0"
+                class="w-20 bg-slate-900 border border-slate-700/80 rounded-lg px-3 py-1.5 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+              <button 
+                type="submit" 
+                class="bg-slate-800 hover:bg-indigo-600 text-slate-200 hover:text-white px-4 py-1.5 text-sm rounded-lg font-medium border border-slate-700 hover:border-indigo-500 transition-all flex items-center gap-1.5"
+              >
+                <i data-lucide="plus" class="w-4 h-4"></i> Variante
+              </button>
+            </form>
+
+            <!-- Lista de Variantes -->
+            <div class="divide-y divide-slate-800/50">
+              ${product.variants.length === 0 ? `
+                <div class="p-6 text-center text-slate-500 text-sm">
+                  Sin variantes cargadas aún. Agrega combinaciones de talle y color arriba.
+                </div>
+              ` : product.variants.map(variant => {
+                const isLow = variant.stock < 5;
+                return `
+                  <div class="p-4 flex items-center justify-between gap-4 hover:bg-slate-800/30 transition-colors">
+                    <div class="flex items-center gap-3">
+                      <span class="px-2.5 py-1 bg-slate-900 border border-slate-700 rounded-md font-mono text-xs font-bold text-indigo-300">
+                        ${variant.size}
+                      </span>
+                      <span class="text-slate-200 text-sm font-medium">
+                        ${variant.color}
+                      </span>
+                      ${isLow ? '<span class="text-[10px] bg-amber-500/10 border border-amber-500/20 text-amber-400 px-2 py-0.5 rounded-full font-medium">Bajo stock</span>' : ''}
+                    </div>
+
+                    <!-- Controles de Ajuste de Stock -->
+                    <div class="flex items-center gap-4">
+                      <div class="flex items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                        <button onclick="updateVariantStock('${product.id}', '${variant.id}', -1)" class="w-7 h-7 flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg active:scale-90 transition-all">
+                          <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <span class="w-10 text-center font-bold text-white text-base">${variant.stock}</span>
+                        <button onclick="updateVariantStock('${product.id}', '${variant.id}', 1)" class="w-7 h-7 flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg active:scale-90 transition-all">
+                          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+
+                      <button onclick="deleteVariant('${product.id}', '${variant.id}')" class="text-slate-600 hover:text-rose-400 p-1.5 transition-colors">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+
+          container.appendChild(card);
+        });
+      }
+
+      // Métricas globales
+      const totalProds = inventory.length;
+      const totalVars = inventory.reduce((acc, p) => acc + p.variants.length, 0);
+      const totalUnits = inventory.reduce((acc, p) => acc + p.variants.reduce((vSum, v) => vSum + v.stock, 0), 0);
+
+      document.getElementById('totalProducts').innerText = totalProds;
+      document.getElementById('totalVariants').innerText = totalVars;
+      document.getElementById('totalUnits').innerText = totalUnits;
+
+      lucide.createIcons();
+    }
+
+    // Inicializar
+    render();
+  </script>
+</body>
+</html>
